@@ -1,8 +1,8 @@
 # Guía de entrega — prototipo RV
 
 ## A. Montar el proyecto en Unity
-1. Unity Hub → nuevo proyecto **3D (URP o Built-in)**, versión 2022.3 LTS (o la que uséis en prácticas) con módulo **Android Build Support** (SDK/NDK + OpenJDK).
-2. Package Manager → *Add package from git URL* → `https://github.com/googlevr/cardboard-xr-plugin.git#v1.35.0` (la última compatible con 2022.3; desde la v1.36 exige Unity 6). Importad el sample *Hello Cardboard* como referencia.
+1. Unity Hub → nuevo proyecto **3D (URP o Built-in)**, versión **Unity 6.6 (6000.6.12f1)** con módulo **Android Build Support** (SDK/NDK + OpenJDK).
+2. Package Manager → *Add package from git URL* → `https://github.com/googlevr/cardboard-xr-plugin.git#v1.36.0` (exige Unity 6; en 2022.3 habría que usar la `v1.35.0`). Importad el sample *Hello Cardboard* como referencia.
 3. Project Settings → XR Plug-in Management → pestaña Android → marcar **Cardboard XR Plugin**.
 4. Player (Android): Minimum API Level 26+, Scripting Backend **IL2CPP**, **ARM64**, Graphics API **OpenGLES3**, *Active Input Handling* = **Both**, orientación **Landscape Left**.
 5. Copiad la carpeta `Assets/Scripts` de este paquete a vuestro proyecto.

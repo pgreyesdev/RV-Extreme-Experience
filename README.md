@@ -29,7 +29,7 @@ La experiencia busca provocar la sensación de vértigo (experiencia extrema) cu
   | Saltar | Gritar "¡YA!" (micrófono) o mirar el botón *Saltar* |
   | Planear | Girar la cabeza para virar, mirar abajo para acelerar |
 - **Seguridad:** juega **sentado o de pie en un espacio despejado**. Si notas mareo, quítate el visor. El menú incluye la opción *Modo confort* (viñeta al moverse).
-- **Versión de Unity:** `[2022.3.x LTS]` con *Google Cardboard XR Plugin* `[versión]`. *Active Input Handling*: `Both`.
+- **Versión de Unity:** **Unity 6.6 (6000.6.12f1)** con *Google Cardboard XR Plugin* `v1.36.0`. *Active Input Handling*: `Both`.
 
 ## 3. Hitos de programación logrados
 
@@ -126,8 +126,8 @@ La experiencia busca provocar la sensación de vértigo (experiencia extrema) cu
 ## 9. Abrir el proyecto (para el grupo)
 
 1. Clonar: `git clone https://github.com/pgreyesdev/RV-Extreme-Experience.git`
-2. Unity Hub → **Add → Add project from disk** → elegir la carpeta clonada. Versión: **Unity 2022.3.24f1** (o cualquier 2022.3 LTS) con **Android Build Support**.
-3. La primera vez tarda (descarga paquetes, entre ellos Cardboard XR Plugin `v1.35.0`; hace falta tener **git** instalado).
+2. Unity Hub → **Add → Add project from disk** → elegir la carpeta clonada. Versión: **Unity 6000.6.12f1** (Unity 6.6; con otra versión Unity pedirá actualizar o degradar el proyecto) con **Android Build Support**.
+3. La primera vez tarda (descarga paquetes, entre ellos Cardboard XR Plugin `v1.36.0`; hace falta tener **git** instalado).
 4. Abrir `Assets/Scenes/AlFilo.unity` y pulsar Play. En el editor: **W** = dar un paso, **Alt / clic derecho + ratón** = mirar, **clic izquierdo** = botón del visor.
 5. Para compilar la APK: File → Build Settings → Android → *Switch Platform* → Build.
 

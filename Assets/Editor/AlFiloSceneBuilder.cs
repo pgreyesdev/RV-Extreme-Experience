@@ -194,7 +194,6 @@ public static class AlFiloSceneBuilder
         ls.lightmapResolution = 1f;
         ls.lightmapMaxSize = 1024;
         ls.directionalityMode = LightmapsMode.NonDirectional;
-        ls.autoGenerate = false;
         EditorUtility.SetDirty(ls);
         Lightmapping.lightingSettings = ls;
     }
@@ -571,12 +570,12 @@ public static class AlFiloSceneBuilder
     private static string EnableCardboardLoader()
     {
         const BuildTargetGroup group = BuildTargetGroup.Android;
-        if (!EditorBuildSettings.TryGetConfigObject(XRGeneralSettings.k_SettingsKey, out XRGeneralSettingsPerBuildTarget perTarget))
+        if (!EditorBuildSettings.TryGetConfigObject(XRGeneralSettings.settingsKey, out XRGeneralSettingsPerBuildTarget perTarget))
         {
             EnsureFolder("Assets/XR");
             perTarget = ScriptableObject.CreateInstance<XRGeneralSettingsPerBuildTarget>();
             AssetDatabase.CreateAsset(perTarget, "Assets/XR/XRGeneralSettingsPerBuildTarget.asset");
-            EditorBuildSettings.AddConfigObject(XRGeneralSettings.k_SettingsKey, perTarget, true);
+            EditorBuildSettings.AddConfigObject(XRGeneralSettings.settingsKey, perTarget, true);
         }
         if (!perTarget.HasSettingsForBuildTarget(group)) perTarget.CreateDefaultSettingsForBuildTarget(group);
         if (!perTarget.HasManagerSettingsForBuildTarget(group)) perTarget.CreateDefaultManagerSettingsForBuildTarget(group);
