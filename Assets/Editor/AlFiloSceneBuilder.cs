@@ -28,6 +28,7 @@ public static class AlFiloSceneBuilder
     private const string MatDir = "Assets/Art/Materials";
     private const string GenDir = "Assets/Art/Generated";
     private const string AudioDir = "Assets/Audio/Generated";
+    private const string PhysicsMatPath = "Assets/Art/Materials/ReboteMetal.asset";
 
     // Medidas del escenario (metros)
     private const float TopY = 300f;            // altura de la viga / última planta
@@ -41,10 +42,12 @@ public static class AlFiloSceneBuilder
     private const float LandingHeight = 180f;
     private const float LandingSize = 36f;
     private const int IgnoreRaycastLayer = 2;
+    private const int FlagCount = 4;
 
     private static Font font;
     private static Camera mainCamera;
     private static AudioSource uiClick;
+    private static AudioClip windClip, cityClip, motorClip;
     private static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
 
     // ------------------------------------------------------------------------------------------
@@ -76,6 +79,15 @@ public static class AlFiloSceneBuilder
                 t => Mathf.Sin(2f * Mathf.PI * 1400f * t) * Mathf.Exp(-t * 60f));
             AudioClip pickupClip = CreateWav(AudioDir + "/Recoger.wav", 0.45f,
                 t => Mathf.Sin(2f * Mathf.PI * (t < 0.12f ? 880f : 1320f) * t) * Mathf.Exp(-t * 7f));
+            AudioClip hitClip = CreateWav(AudioDir + "/Golpe.wav", 0.6f,
+                t => (Mathf.Sin(2f * Mathf.PI * 523f * t) + 0.6f * Mathf.Sin(2f * Mathf.PI * 1231f * t) +
+                      0.4f * Mathf.Sin(2f * Mathf.PI * 2087f * t)) * 0.5f * Mathf.Exp(-t * 9f));
+            AudioClip achievementClip = CreateWav(AudioDir + "/Logro.wav", 0.7f,
+                t => Mathf.Sin(2f * Mathf.PI * (t < 0.15f ? 660f : t < 0.3f ? 880f : 1320f) * t) * Mathf.Exp(-t * 4f));
+            // Bucles ambientales provisionales (ruido filtrado y zumbido), sin assets externos
+            windClip = CreateLoopWav(AudioDir + "/Viento.wav", 4f, NoiseLoop(4f, 7, cutoff: 0.02f, gain: 9f, wobbleHz: 0.5f));
+            cityClip = CreateLoopWav(AudioDir + "/Ciudad.wav", 6f, NoiseLoop(6f, 11, cutoff: 0.006f, gain: 18f, wobbleHz: 0.33f));
+            motorClip = CreateLoopWav(AudioDir + "/Motor.wav", 2f, MotorLoop(2f));
             font = LoadFont();
 
             Progress("Escena y entorno", 0.2f);
@@ -91,22 +103,34 @@ public static class AlFiloSceneBuilder
             var mic = gmGo.AddComponent<MicrophoneLoudness>();
             var jump = gmGo.AddComponent<JumpTrigger>();
             var flow = gmGo.AddComponent<SceneFlow>();
+            gmGo.AddComponent<CardboardStartup>();   // Práctica 5: QR del visor, botones X / engranaje, recentrar
+            var achievements = gmGo.AddComponent<Achievements>();
+            var achievementsUI = gmGo.AddComponent<AchievementsUI>();
             SetRef(jump, "microphone", mic);
+            SetRef(achievements, "jumpTrigger", jump);
+            SetInt(achievements, "totalFlags", FlagCount);
 
             Progress("Rascacielos y montacargas", 0.45f);
             BuildTower();
             var elevator = BuildElevator(player.rig.transform);
 
             Progress("Menú", 0.5f);
-            var menu = BuildMenu(elevator.transform, gm, flow, out Text comfortLabel);
+            var menu = BuildMenu(elevator.transform, gm, flow, out Text comfortLabel, out Text locomotionLabel);
 
             Progress("Viga y banderas", 0.55f);
             BuildBeam(pickupClip);
-            GameObject jumpPanel = BuildJumpPanel(jump);
+            BuildDebris(hitClip);
+            GameObject jumpPanel = BuildJumpPanel(out GazeButton jumpButton);
             SetRef(jump, "shoutHintUI", jumpPanel);
+            SetRef(jump, "jumpButton", jumpButton);
 
             Progress("Panel final", 0.6f);
-            GameObject endPanel = BuildEndPanel(player.rig.transform, flow, out Text endScore);
+            GameObject endPanel = BuildEndPanel(player.rig.transform, flow, out Text endScore, out Text endAchievements);
+            var achievementSound = CreateAudio("Audio_Logro", mainCamera.transform, Vector3.zero, achievementClip, loop: false, playOnAwake: false, 1f, 10f, spatialBlend: 0f);
+            SetRef(achievementsUI, "achievements", achievements);
+            SetRef(achievementsUI, "toast", player.toastText);
+            SetRef(achievementsUI, "endList", endAchievements);
+            SetRef(achievementsUI, "sound", achievementSound);
 
             Progress("Ciudad", 0.7f);
             BuildCity();
@@ -121,6 +145,7 @@ public static class AlFiloSceneBuilder
             SetRef(flow, "endScoreText", endScore);
             SetRef(flow, "hudScoreText", player.hudText);
             SetRef(flow, "comfortLabel", comfortLabel);
+            SetRef(flow, "locomotionLabel", locomotionLabel);
             SetRef(flow, "stepDetector", player.step);
             SetRef(flow, "comfortVignette", player.comfort);
             SetRef(flow, "screenFader", player.fader);
@@ -209,6 +234,7 @@ public static class AlFiloSceneBuilder
         public ComfortVignette comfort;
         public ScreenFader fader;
         public Text hudText;
+        public Text toastText;
     }
 
     private static PlayerParts BuildPlayer(Sprite vignetteSprite, Sprite ringSprite, Sprite dotSprite, AudioClip clickClip)
@@ -250,6 +276,7 @@ public static class AlFiloSceneBuilder
         reticle.fillAmount = 0f;
         Text hud = CreateText("Marcador", camCanvas.transform, "Puntos: 0", 34, new Vector2(0f, -300f), new Vector2(600f, 60f), Color.white);
         hud.gameObject.SetActive(false);
+        Text toast = CreateText("AvisoLogro", camCanvas.transform, "", 36, new Vector2(0f, 220f), new Vector2(700f, 60f), new Color(1f, 0.82f, 0.2f), FontStyle.Bold);
         Image fade = CreateImage("Fundido", camCanvas.transform, null, Color.black, new Vector2(8000f, 8000f), Vector2.zero);
         var fadeGroup = AddCanvasGroup(fade.gameObject);
 
@@ -257,7 +284,7 @@ public static class AlFiloSceneBuilder
         SetInt(gaze, "interactableLayers", Physics.DefaultRaycastLayers); // ignora triggers de zona y al jugador
 
         // Componentes del rig
-        var windGlide = CreateAudio("Audio_VientoPlaneo", rig.transform, new Vector3(0f, EyeHeight, 0f), null, loop: true, playOnAwake: false, 1f, 20f);
+        var windGlide = CreateAudio("Audio_VientoPlaneo", rig.transform, new Vector3(0f, EyeHeight, 0f), windClip, loop: true, playOnAwake: false, 1f, 20f);
 
         var step = rig.AddComponent<StepDetector>();
         SetRef(step, "playerRig", rig.transform);
@@ -278,7 +305,7 @@ public static class AlFiloSceneBuilder
         var body = rig.AddComponent<PlayerBody>();
         SetRef(body, "playerRig", rig.transform);
 
-        return new PlayerParts { rig = rig, step = step, comfort = comfort, fader = fader, hudText = hud };
+        return new PlayerParts { rig = rig, step = step, comfort = comfort, fader = fader, hudText = hud, toastText = toast };
     }
 
     // ------------------------------------------------------------------------------------------
@@ -323,7 +350,7 @@ public static class AlFiloSceneBuilder
         Prim(PrimitiveType.Cube, "Torreta", crane, mast + new Vector3(0f, 51f, 0f), new Vector3(1f, 8f, 1f), mats["Grua"], false);
         Prim(PrimitiveType.Cube, "Cable", crane, mast + new Vector3(38f, 33.5f, 0f), new Vector3(0.08f, 25f, 0.08f), mats["Acero"], false);
         Prim(PrimitiveType.Cube, "CargaViga", crane, mast + new Vector3(38f, 20.8f, 0f), new Vector3(6f, 0.3f, 0.3f), mats["Acero"], false);
-        CreateAudio("Audio_Grua", crane, mast + new Vector3(1.6f, 43.5f, 0f), null, loop: true, playOnAwake: true, 20f, 250f);
+        CreateAudio("Audio_Grua", crane, mast + new Vector3(1.6f, 43.5f, 0f), motorClip, loop: true, playOnAwake: true, 20f, 250f).pitch = 0.6f;
     }
 
     private static GameObject BuildElevator(Transform playerRig)
@@ -352,7 +379,7 @@ public static class AlFiloSceneBuilder
             foreach (float z in new[] { -1.45f, 1.45f })
                 Prim(PrimitiveType.Cube, "Poste", t, new Vector3(x, 0.55f, z), new Vector3(0.08f, 1.1f, 0.08f), mats["Grua"], false, false);
 
-        var motor = CreateAudio("Audio_Montacargas", t, new Vector3(0f, -0.4f, -1.2f), null, loop: true, playOnAwake: false, 3f, 60f);
+        var motor = CreateAudio("Audio_Montacargas", t, new Vector3(0f, -0.4f, -1.2f), motorClip, loop: true, playOnAwake: false, 3f, 60f);
 
         var lift = elevator.AddComponent<ElevatorLift>();
         SetRef(lift, "platform", t);
@@ -366,7 +393,7 @@ public static class AlFiloSceneBuilder
     // MENÚ INICIAL (hijo del montacargas, a 2 m del jugador)
     // ------------------------------------------------------------------------------------------
 
-    private static GameObject BuildMenu(Transform elevator, GameManager gm, SceneFlow flow, out Text comfortLabel)
+    private static GameObject BuildMenu(Transform elevator, GameManager gm, SceneFlow flow, out Text comfortLabel, out Text locomotionLabel)
     {
         var menu = new GameObject("MenuInicial");
         menu.transform.SetParent(elevator, false);
@@ -382,13 +409,16 @@ public static class AlFiloSceneBuilder
             "El micrófono sirve para saltar (también puedes saltar mirando un botón).",
             34, new Vector2(0f, 270f), new Vector2(1560f, 280f), new Color(1f, 0.9f, 0.8f));
         CreateText("Instrucciones", c.transform, "Mira un botón 1,5 s o pulsa el botón del visor",
-            30, new Vector2(0f, -590f), new Vector2(1600f, 50f), new Color(0.8f, 0.85f, 0.9f));
+            30, new Vector2(0f, -620f), new Vector2(1600f, 50f), new Color(0.8f, 0.85f, 0.9f));
 
-        var start = CreateGazeButton("Boton_Empezar", menu.transform, new Vector3(0f, -0.12f, -0.03f), new Vector2(0.8f, 0.2f), "EMPEZAR", "BotonVerde", out _);
+        var start = CreateGazeButton("Boton_Empezar", menu.transform, new Vector3(0f, -0.05f, -0.03f), new Vector2(0.8f, 0.2f), "EMPEZAR", "BotonVerde", out _);
         UnityEventTools.AddPersistentListener(start.onActivate, gm.StartGame);
 
-        var comfort = CreateGazeButton("Boton_ModoConfort", menu.transform, new Vector3(0f, -0.38f, -0.03f), new Vector2(0.8f, 0.17f), "MODO CONFORT: SÍ", "Boton", out comfortLabel);
+        var comfort = CreateGazeButton("Boton_ModoConfort", menu.transform, new Vector3(0f, -0.27f, -0.03f), new Vector2(0.8f, 0.17f), "MODO CONFORT: SÍ", "Boton", out comfortLabel);
         UnityEventTools.AddPersistentListener(comfort.onActivate, flow.ToggleComfort);
+
+        var walk = CreateGazeButton("Boton_Locomocion", menu.transform, new Vector3(0f, -0.46f, -0.03f), new Vector2(0.8f, 0.17f), "ANDAR: PASOS REALES", "Boton", out locomotionLabel);
+        UnityEventTools.AddPersistentListener(walk.onActivate, flow.ToggleLocomotion);
         return menu;
     }
 
@@ -406,7 +436,7 @@ public static class AlFiloSceneBuilder
         Prim(PrimitiveType.Cube, "MarcaFinal", beam, new Vector3(0f, TopY + 0.005f, BeamLength - 1f), new Vector3(BeamWidth + 0.02f, 0.02f, 2f), mats["Peligro"], false);
 
         // Banderas recogibles (al atravesarlas o mirándolas)
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < FlagCount; i++)
         {
             var flag = new GameObject($"Bandera_{i + 1}");
             flag.transform.SetParent(beam, false);
@@ -430,7 +460,47 @@ public static class AlFiloSceneBuilder
                    new Vector3(LandingSize, 24f, LandingSize), ZoneTrigger.ZoneType.LandingTarget, 100);
     }
 
-    private static GameObject BuildJumpPanel(JumpTrigger jump)
+    /// <summary>
+    /// Material de obra suelto sobre la viga (Práctica 2): Rigidbody dinámico, Physics Material con
+    /// rebote y LooseDebris para tirarlo al vacío con la mirada (AddForce Impulse).
+    /// </summary>
+    private static void BuildDebris(AudioClip hitClip)
+    {
+        var bounce = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(PhysicsMatPath);
+        if (!bounce)
+        {
+            bounce = new PhysicsMaterial("ReboteMetal");
+            AssetDatabase.CreateAsset(bounce, PhysicsMatPath);
+        }
+        bounce.bounciness = 0.45f;
+        bounce.dynamicFriction = 0.3f;
+        bounce.staticFriction = 0.4f;
+        bounce.bounceCombine = PhysicsMaterialCombine.Maximum;
+        EditorUtility.SetDirty(bounce);
+
+        var root = new GameObject("Escombros").transform;
+        // (tipo, posición sobre la viga, escala, masa): fuera de la línea de las banderas
+        var items = new (PrimitiveType shape, string name, Vector3 pos, Vector3 scale, float mass)[]
+        {
+            // Cubos y no cilindros: el cilindro primitivo lleva CapsuleCollider y rodaría solo por la viga.
+            (PrimitiveType.Cube, "Tuerca", new Vector3(0.12f, TopY + 0.03f, 2.5f), new Vector3(0.08f, 0.05f, 0.08f), 0.2f),
+            (PrimitiveType.Cube, "LataPintura", new Vector3(-0.1f, TopY + 0.105f, 9.5f), new Vector3(0.14f, 0.2f, 0.14f), 1f),
+            (PrimitiveType.Cube, "Ladrillo", new Vector3(0.08f, TopY + 0.04f, 15f), new Vector3(0.1f, 0.07f, 0.2f), 2f),
+        };
+        foreach (var it in items)
+        {
+            var go = Prim(it.shape, it.name, root, it.pos, it.scale, mats["Metal"], collider: true, isStatic: false);
+            go.GetComponent<Collider>().sharedMaterial = bounce;
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = it.mass;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; // cae 300 m: que no atraviese el suelo
+            var debris = go.AddComponent<LooseDebris>();
+            SetRef(debris, "hitClip", hitClip);
+        }
+    }
+
+    private static GameObject BuildJumpPanel(out GazeButton jumpButton)
     {
         var panel = new GameObject("PanelSalto");
         panel.transform.position = new Vector3(0f, TopY + 1.8f, BeamLength + 3.5f);
@@ -438,21 +508,22 @@ public static class AlFiloSceneBuilder
         Canvas c = CreateCanvas("Textos", panel.transform, Vector3.zero, new Vector2(2400f, 1200f));
         CreateText("Grita", c.transform, "¡GRITA «¡YA!» PARA SALTAR!", 110, new Vector2(0f, 400f), new Vector2(2350f, 140f), new Color(1f, 0.82f, 0.2f), FontStyle.Bold);
         CreateText("Alternativa", c.transform, "o mira el botón", 56, new Vector2(0f, 270f), new Vector2(2300f, 80f), Color.white);
-        var btn = CreateGazeButton("Boton_Saltar", panel.transform, new Vector3(0f, -0.2f, -0.03f), new Vector2(1f, 0.3f), "SALTAR", "BotonVerde", out _);
-        UnityEventTools.AddPersistentListener(btn.onActivate, jump.TryJump);
+        // Sin listener persistente: JumpTrigger se suscribe por código con AddListener (Práctica 5.2).
+        jumpButton = CreateGazeButton("Boton_Saltar", panel.transform, new Vector3(0f, -0.2f, -0.03f), new Vector2(1f, 0.3f), "SALTAR", "BotonVerde", out _);
         panel.SetActive(false); // JumpTrigger lo muestra en ReadyToJump
         return panel;
     }
 
-    private static GameObject BuildEndPanel(Transform rig, SceneFlow flow, out Text scoreText)
+    private static GameObject BuildEndPanel(Transform rig, SceneFlow flow, out Text scoreText, out Text achievementsText)
     {
         var panel = new GameObject("PanelFinal");
         panel.transform.SetParent(rig, false);
         panel.transform.localPosition = new Vector3(0f, 1.6f, 2.5f);
-        Prim(PrimitiveType.Quad, "Fondo", panel.transform, new Vector3(0f, 0f, 0.02f), new Vector3(1.6f, 1f, 1f), mats["Panel"], false, false);
+        Prim(PrimitiveType.Quad, "Fondo", panel.transform, new Vector3(0f, -0.1f, 0.02f), new Vector3(1.6f, 1.2f, 1f), mats["Panel"], false, false);
         Canvas c = CreateCanvas("Textos", panel.transform, Vector3.zero, new Vector2(1600f, 1000f));
-        scoreText = CreateText("Resultado", c.transform, "¡ATERRIZAJE PERFECTO!\nPuntos: 0", 70, new Vector2(0f, 180f), new Vector2(1550f, 260f), new Color(1f, 0.82f, 0.2f), FontStyle.Bold);
-        var btn = CreateGazeButton("Boton_Reintentar", panel.transform, new Vector3(0f, -0.25f, -0.03f), new Vector2(0.9f, 0.2f), "VOLVER A JUGAR", "BotonVerde", out _);
+        scoreText = CreateText("Resultado", c.transform, "¡ATERRIZAJE PERFECTO!\nPuntos: 0", 70, new Vector2(0f, 300f), new Vector2(1550f, 200f), new Color(1f, 0.82f, 0.2f), FontStyle.Bold);
+        achievementsText = CreateText("Logros", c.transform, "Logros: ninguno", 40, new Vector2(0f, 60f), new Vector2(1550f, 240f), Color.white);
+        var btn = CreateGazeButton("Boton_Reintentar", panel.transform, new Vector3(0f, -0.4f, -0.03f), new Vector2(0.9f, 0.2f), "VOLVER A JUGAR", "BotonVerde", out _);
         UnityEventTools.AddPersistentListener(btn.onActivate, flow.RestartWithFade);
         panel.SetActive(false);
         return panel;
@@ -520,9 +591,9 @@ public static class AlFiloSceneBuilder
     private static void BuildAmbientAudio()
     {
         var audio = new GameObject("AudioAmbiente").transform;
-        CreateAudio("Audio_VientoAltura", audio, new Vector3(0f, TopY + 3f, BeamLength / 2f), null, true, true, 8f, 120f);
-        CreateAudio("Audio_Ciudad_Bajo", audio, new Vector3(0f, 2f, 60f), null, true, true, 80f, 1200f);
-        CreateAudio("Audio_Ciudad_Destino", audio, new Vector3(0f, 2f, 300f), null, true, true, 80f, 1200f);
+        CreateAudio("Audio_VientoAltura", audio, new Vector3(0f, TopY + 3f, BeamLength / 2f), windClip, true, true, 8f, 120f);
+        CreateAudio("Audio_Ciudad_Bajo", audio, new Vector3(0f, 2f, 60f), cityClip, true, true, 80f, 1200f);
+        CreateAudio("Audio_Ciudad_Destino", audio, new Vector3(0f, 2f, 300f), cityClip, true, true, 80f, 1200f);
     }
 
     // ------------------------------------------------------------------------------------------
@@ -877,11 +948,75 @@ public static class AlFiloSceneBuilder
         return AssetDatabase.LoadAssetAtPath<Sprite>(path);
     }
 
+    private const int SampleRate = 44100;
+
     /// <summary>Genera un WAV mono de 16 bits (sonidos provisionales de interfaz).</summary>
     private static AudioClip CreateWav(string path, float seconds, Func<float, float> wave)
     {
-        const int rate = 44100;
-        int n = Mathf.CeilToInt(seconds * rate);
+        var samples = new float[Mathf.CeilToInt(seconds * SampleRate)];
+        for (int i = 0; i < samples.Length; i++) samples[i] = wave(i / (float)SampleRate);
+        return WriteWav(path, samples);
+    }
+
+    /// <summary>
+    /// WAV en bucle sin chasquido: se generan 'seconds' + 0,25 s y la cola se funde con el principio.
+    /// </summary>
+    private static AudioClip CreateLoopWav(string path, float seconds, float[] raw)
+    {
+        int n = Mathf.CeilToInt(seconds * SampleRate);
+        int fade = raw.Length - n;
+        var samples = new float[n];
+        Array.Copy(raw, samples, n);
+        for (int i = 0; i < fade; i++)
+        {
+            float k = i / (float)fade;
+            samples[i] = raw[i] * k + raw[n + i] * (1f - k);
+        }
+        WriteWav(path, samples);
+        var imp = (AudioImporter)AssetImporter.GetAtPath(path);
+        var s = imp.defaultSampleSettings;
+        s.loadType = AudioClipLoadType.CompressedInMemory;
+        imp.defaultSampleSettings = s;
+        imp.SaveAndReimport();
+        return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+    }
+
+    /// <summary>Ruido blanco filtrado (paso bajo de un polo) con un vaivén lento de volumen: viento / ciudad.</summary>
+    private static float[] NoiseLoop(float seconds, int seed, float cutoff, float gain, float wobbleHz)
+    {
+        var rnd = new System.Random(seed);
+        var raw = new float[Mathf.CeilToInt((seconds + 0.25f) * SampleRate)];
+        float y = 0f;
+        for (int i = 0; i < raw.Length; i++)
+        {
+            float white = (float)(rnd.NextDouble() * 2.0 - 1.0);
+            y += cutoff * (white - y);
+            float t = i / (float)SampleRate;
+            float wobble = 0.7f + 0.3f * Mathf.Sin(2f * Mathf.PI * wobbleHz * t);
+            raw[i] = Mathf.Clamp(y * gain * wobble, -1f, 1f) * 0.6f;
+        }
+        return raw;
+    }
+
+    /// <summary>Zumbido de motor eléctrico: fundamental de 50 Hz con armónicos y algo de ruido.</summary>
+    private static float[] MotorLoop(float seconds)
+    {
+        var rnd = new System.Random(3);
+        var raw = new float[Mathf.CeilToInt((seconds + 0.25f) * SampleRate)];
+        for (int i = 0; i < raw.Length; i++)
+        {
+            float t = i / (float)SampleRate;
+            float hum = Mathf.Sin(2f * Mathf.PI * 50f * t) + 0.5f * Mathf.Sin(2f * Mathf.PI * 100f * t) +
+                        0.3f * Mathf.Sin(2f * Mathf.PI * 150f * t) + 0.15f * Mathf.Sin(2f * Mathf.PI * 300f * t);
+            raw[i] = (hum * 0.3f + (float)(rnd.NextDouble() * 2.0 - 1.0) * 0.05f) * 0.7f;
+        }
+        return raw;
+    }
+
+    private static AudioClip WriteWav(string path, float[] samples)
+    {
+        const int rate = SampleRate;
+        int n = samples.Length;
         using (var ms = new MemoryStream())
         using (var w = new BinaryWriter(ms))
         {
@@ -890,7 +1025,7 @@ public static class AlFiloSceneBuilder
             w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
             w.Write(Encoding.ASCII.GetBytes("data")); w.Write(n * 2);
             for (int i = 0; i < n; i++)
-                w.Write((short)(Mathf.Clamp(wave(i / (float)rate), -1f, 1f) * 0.8f * short.MaxValue));
+                w.Write((short)(Mathf.Clamp(samples[i], -1f, 1f) * 0.8f * short.MaxValue));
             w.Flush();
             File.WriteAllBytes(path, ms.ToArray());
         }
@@ -953,7 +1088,7 @@ public static class AlFiloSceneBuilder
                         problems++;
                     }
                 }
-                if (mb is GazeButton gb && gb.onActivate.GetPersistentEventCount() == 0)
+                if (mb is GazeButton gb && gb.onActivate.GetPersistentEventCount() == 0 && gb.name != "Boton_Saltar") // JumpTrigger usa AddListener
                 {
                     Debug.LogWarning($"[Al Filo] {gb.name} no tiene acción en onActivate.", gb);
                     problems++;

@@ -5,6 +5,9 @@ using UnityEngine;
 /// "Walk-in-place": detecta pasos reales del jugador (picos en la aceleración vertical)
 /// y avanza al jugador en la dirección horizontal de la mirada. Así se camina por la viga
 /// sin joystick y con menos mareo que el movimiento continuo.
+/// Alternativa accesible (Práctica 5, "andar con la vista"): si GazeWalk está activo, se avanza
+/// mientras se mira al suelo con una inclinación entre minPitch y maxPitch. Al levantar la vista,
+/// o al mirarse los pies, se para.
 /// </summary>
 public class StepDetector : MonoBehaviour
 {
@@ -16,7 +19,14 @@ public class StepDetector : MonoBehaviour
     [SerializeField] private float stepDuration = 0.3f;
     [SerializeField] private bool keyboardInEditor = true;
 
+    [Header("Andar con la vista (Práctica 5)")]
+    [SerializeField] private float minPitch = 30f;
+    [SerializeField] private float maxPitch = 70f;
+    [SerializeField] private float gazeWalkSpeed = 0.8f;
+
     public bool Enabled { get; set; } = true;
+    /// <summary>Modo de locomoción alternativo, se elige en el menú.</summary>
+    public bool GazeWalk { get; set; }
     public float CurrentSpeed { get; private set; }
 
     private float lastStepTime;
@@ -26,9 +36,11 @@ public class StepDetector : MonoBehaviour
     private void Update()
     {
         if (Enabled && DetectStep()) remaining += stepLength;
+        if (Enabled && GazeWalk && LookingAtFloor())
+            remaining = Mathf.Max(remaining, gazeWalkSpeed * Time.deltaTime);
 
         // Repartimos el paso en el tiempo: movimiento suave, sin teletransportes bruscos.
-        float speed = stepLength / stepDuration;
+        float speed = Mathf.Max(stepLength / stepDuration, gazeWalkSpeed);
         float delta = Mathf.Min(remaining, speed * Time.deltaTime);
         remaining -= delta;
         CurrentSpeed = delta / Mathf.Max(Time.deltaTime, 1e-5f);
@@ -38,6 +50,15 @@ public class StepDetector : MonoBehaviour
             Vector3 forward = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
             playerRig.position += forward * delta;
         }
+    }
+
+    /// <summary>Ángulo de la mirada por debajo del horizonte, en grados (igual que en la Práctica 5).</summary>
+    public float Pitch => -Mathf.Asin(Mathf.Clamp(head.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+
+    private bool LookingAtFloor()
+    {
+        float pitch = Pitch;
+        return pitch >= minPitch && pitch <= maxPitch;
     }
 
     private bool DetectStep()

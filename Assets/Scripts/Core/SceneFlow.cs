@@ -13,6 +13,7 @@ public class SceneFlow : MonoBehaviour
     [SerializeField] private Text endScoreText;
     [SerializeField] private Text hudScoreText;
     [SerializeField] private Text comfortLabel;
+    [SerializeField] private Text locomotionLabel;
     [SerializeField] private StepDetector stepDetector;
     [SerializeField] private ComfortVignette comfortVignette;
     [SerializeField] private ScreenFader screenFader;
@@ -21,6 +22,7 @@ public class SceneFlow : MonoBehaviour
     [SerializeField] private float endPanelDistance = 2.5f;
 
     private const string ComfortKey = "AlFilo.ComfortMode";
+    private const string GazeWalkKey = "AlFilo.GazeWalk";
 
     private void Start()
     {
@@ -31,6 +33,8 @@ public class SceneFlow : MonoBehaviour
 
         comfortVignette.SetComfortMode(PlayerPrefs.GetInt(ComfortKey, 1) == 1);
         RefreshComfortLabel();
+        stepDetector.GazeWalk = PlayerPrefs.GetInt(GazeWalkKey, 0) == 1;
+        RefreshLocomotionLabel();
         HandleScore(gm.Score);
         HandleState(gm.State);
         StartCoroutine(screenFader.Fade(1f, 0f)); // fundido de entrada
@@ -80,6 +84,14 @@ public class SceneFlow : MonoBehaviour
         RefreshComfortLabel();
     }
 
+    /// <summary>Cambia entre andar en el sitio (acelerómetro) y andar con la vista (Práctica 5).</summary>
+    public void ToggleLocomotion()
+    {
+        stepDetector.GazeWalk = !stepDetector.GazeWalk;
+        PlayerPrefs.SetInt(GazeWalkKey, stepDetector.GazeWalk ? 1 : 0);
+        RefreshLocomotionLabel();
+    }
+
     public void RestartWithFade() => StartCoroutine(FadeAndRestart());
 
     private IEnumerator FadeAndRestart()
@@ -90,4 +102,10 @@ public class SceneFlow : MonoBehaviour
 
     private void RefreshComfortLabel() =>
         comfortLabel.text = comfortVignette.comfortModeEnabled ? "MODO CONFORT: SÍ" : "MODO CONFORT: NO";
+
+    private void RefreshLocomotionLabel()
+    {
+        if (locomotionLabel) // escenas generadas antes de añadir el botón no lo tienen
+            locomotionLabel.text = stepDetector.GazeWalk ? "ANDAR: MIRANDO AL SUELO" : "ANDAR: PASOS REALES";
+    }
 }

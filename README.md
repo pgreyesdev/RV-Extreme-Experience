@@ -25,26 +25,49 @@ La experiencia busca provocar la sensación de vértigo (experiencia extrema) cu
   | Acción | Cómo |
   |---|---|
   | Seleccionar / pulsar botones | Mirar el objeto 1,5 s (el retículo se rellena) o pulsar el botón del visor |
-  | Caminar por la viga | Andar en el sitio (acelerómetro). En el editor: tecla `W` |
+  | Caminar por la viga | Andar en el sitio (acelerómetro). Alternativa del menú *Andar: mirando al suelo*: se avanza mientras se mira al suelo entre 30° y 70°. En el editor: tecla `W` |
+  | Tirar material de obra al vacío | Mirar la tuerca, la lata o el ladrillo de la viga 1,5 s (o empujarlos al andar) |
   | Saltar | Gritar "¡YA!" (micrófono) o mirar el botón *Saltar* |
   | Planear | Girar la cabeza para virar, mirar abajo para acelerar |
+  | Recentrar la vista / volver a escanear el visor / salir | Mantener pulsado el botón del visor / engranaje / X |
 - **Seguridad:** juega **sentado o de pie en un espacio despejado**. Si notas mareo, quítate el visor. El menú incluye la opción *Modo confort* (viñeta al moverse).
 - **Versión de Unity:** **Unity 6.6 (6000.6.12f1)** con *Google Cardboard XR Plugin* `v1.36.0`. *Active Input Handling*: `Both`.
 
 ## 3. Hitos de programación logrados
 
-| Hito | Contenido de la asignatura relacionado | Script(s) |
+El proyecto reutiliza lo aprendido en las prácticas anteriores de la asignatura. La columna *Práctica* indica de dónde viene cada técnica (ver también el apartado 3.1).
+
+| Hito | Práctica | Contenido de la asignatura relacionado | Script(s) |
+|---|---|---|---|
+| Transformaciones, vectores y movimiento proporcional al tiempo (`Time.deltaTime`, `ProjectOnPlane`, `Lerp`/`Slerp`) | P1 | Scripts de movimiento | `WingsuitController.cs`, `StepDetector.cs`, `ElevatorLift.cs` |
+| Triggers con etiqueta `Player` y Rigidbody kinematic en el jugador | P2 | Físicas: triggers | `ZoneTrigger.cs`, `Collectible.cs`, `PlayerBody.cs` |
+| Material de obra con Rigidbody dinámico, Physics Material con rebote, `AddForce(Impulse)` en `FixedUpdate` y `OnCollisionEnter` | P2 | Físicas: fuerzas, materiales y colisiones | `LooseDebris.cs` |
+| Consultas de física (`Raycast`, `SphereCast`, `CheckSphere`) con `LayerMask` | P2 | Físicas: capas | `GazeInteractor.cs`, `PlayerBody.cs` |
+| Patrón Observador: delegados y eventos, suscripción en `Start`/`OnEnable` y baja en `OnDestroy`/`OnDisable` | P4 | Eventos y delegados en C# / Unity | `GameManager.cs` y todos sus suscriptores |
+| Singleton (`GameManager.Instance`) | P4 | Patrón Singleton | `GameManager.cs` |
+| Evento estático (`Collectible.OnCollected`) para no suscribirse a cada objeto | P4 | Eventos `static` | `Collectible.cs`, `Achievements.cs` |
+| Logros: componente observador y notificador a la vez, con aviso temporal en la UI (corrutina) | P4 | Recompensas y UI por eventos | `Achievements.cs`, `AchievementsUI.cs` |
+| Máquina de estados del juego | P4 | Programación de juegos en Unity | `GameManager.cs` |
+| Inicialización de Cardboard (QR del visor, botones X y engranaje, recentrar) con `#if !UNITY_EDITOR` en `UpdateScreenParams` | P5 | Google Cardboard | `CardboardStartup.cs` |
+| Interacción por mirada con tiempo de permanencia y retículo, o botón del visor | P5 | Interacción en RV / Raycasting | `GazeInteractor.cs`, `GazeButton.cs`, `IGazeable.cs` |
+| Andar con la vista (inclinación de la cabeza entre 30° y 70°), como alternativa a los pasos | P5 | Locomoción en Cardboard | `StepDetector.cs`, `SceneFlow.cs` |
+| UI en Canvas *World Space* (no *Screen Space*) | P5, P5.2 | UI en RV | `SceneFlow.cs`, `AchievementsUI.cs` |
+| Suscripción por código a un `UnityEvent` con `AddListener` / `RemoveListener` | P5.2 | Eventos del XR Interaction Toolkit (`selectEntered`) | `JumpTrigger.cs` |
+| Recoger a distancia (rayo) o por contacto (trigger), como el Ray y el Direct Interactor | P5.2 | Interactores | `Collectible.cs` |
+| Locomoción "andar en el sitio" con acelerómetro | Nuevo | Sensores del móvil (interfaces multimodales) | `StepDetector.cs` |
+| Detección de volumen de voz para lanzar acción | Nuevo | Micrófono (interfaces multimodales) | `MicrophoneLoudness.cs`, `JumpTrigger.cs` |
+| Técnicas de confort (viñeta dinámica, fundidos) | Nuevo | Recomendaciones de diseño RV | `ComfortVignette.cs`, `ScreenFader.cs` |
+| Audio espacial 3D (viento, ciudad, grúa, montacargas) con clips generados por código | Nuevo | Sonido en RV | `AlFiloSceneBuilder.cs` (`CreateLoopWav`) |
+
+### 3.1 Relación con las prácticas anteriores
+
+| Práctica | Qué se aprendió | Dónde se usa en *Al Filo* |
 |---|---|---|
-| Interacción por mirada con tiempo de permanencia (dwell) y retículo | Interacción en RV / Raycasting | `GazeInteractor.cs`, `GazeButton.cs`, `IGazeable.cs` |
-| Arquitectura por eventos (delegados / `event Action`) | Eventos y delegados en C# / Unity | `GameManager.cs` y suscriptores |
-| Máquina de estados del juego | Programación de juegos en Unity | `GameManager.cs` |
-| Locomoción "andar en el sitio" con acelerómetro | Sensores del móvil (interfaces multimodales) | `StepDetector.cs` |
-| Detección de volumen de voz para lanzar acción | Micrófono / audio (interfaces multimodales) | `MicrophoneLoudness.cs`, `JumpTrigger.cs` |
-| Movimiento físico de planeo dirigido por la cabeza | Físicas y transformaciones | `WingsuitController.cs` |
-| Triggers y colisiones | Físicas en Unity | `ZoneTrigger.cs`, `Collectible.cs` |
-| Técnicas de confort (viñeta dinámica, fundidos) | Recomendaciones de diseño RV | `ComfortVignette.cs`, `ScreenFader.cs` |
-| Audio espacial 3D (viento, ciudad, grúas) | Sonido en RV | `[AudioSource 3D en escena]` |
-| `[Añadir otros: animaciones, partículas, UI World Space, etc.]` | | |
+| [P1 · Scripts de movimiento](https://github.com/pgreyesdev/Practica-01-Interfaces-Inteligentes) | `Transform`, `Vector3`, `Time.deltaTime`, dirección hacia un objetivo | Planeo dirigido por la cabeza, pasos repartidos en el tiempo, subida del montacargas con `SmoothStep` |
+| [P2 · Físicas 3D](https://github.com/pgreyesdev/P02-II) | Rigidbody dinámico / kinematic, triggers, capas, Physics Materials, `AddForce`, `OnCollisionEnter` | Zonas de la viga y la diana, jugador kinematic, comprobación de suelo y choques, material de obra que se tira al vacío |
+| [P4 · Eventos y Observador](https://github.com/pgreyesdev/P04-II) | Delegados y eventos, eventos estáticos, Singleton, observador que también es notificador, UI que solo se actualiza al recibir el evento | `GameManager` (Singleton con `OnStateChanged` y `OnScoreChanged`), `Collectible.OnCollected`, logros |
+| [P5 · Google Cardboard](https://github.com/pgreyesdev/P05-II) | `CardboardStartup`, retículo y selección por mirada, andar mirando al suelo, marcador en el espacio del mundo | `CardboardStartup`, `GazeInteractor`, modo *Andar: mirando al suelo*, paneles World Space |
+| [P5.2 · XR Interaction Toolkit](https://github.com/pgreyesdev/P05.2-II) | Ray y Direct Interactor, eventos `selectEntered` con `AddListener`, UI World Space que cambia al interactuar | Banderas por mirada o por contacto, `JumpTrigger` suscrito al botón *Saltar* con `AddListener`. El toolkit en sí no se usa: Cardboard no tiene mandos ni seguimiento 6DoF |
 
 ## 4. Aspectos destacables
 
@@ -59,7 +82,7 @@ La experiencia busca provocar la sensación de vértigo (experiencia extrema) cu
 
 | Sensor | Uso en el juego | Implementación |
 |---|---|---|
-| **Giroscopio / IMU** (tracking de cabeza) | Mirar, seleccionar por mirada y dirigir el planeo | Cardboard XR Plugin + `GazeInteractor`, `WingsuitController` |
+| **Giroscopio / IMU** (tracking de cabeza) | Mirar, seleccionar por mirada, andar mirando al suelo y dirigir el planeo | Cardboard XR Plugin + `GazeInteractor`, `StepDetector`, `WingsuitController` |
 | **Acelerómetro** | Detectar pasos reales para avanzar por la viga | `Input.acceleration` en `StepDetector` (filtro paso bajo + detección de picos) |
 | **Micrófono** | Gritar para saltar | `Microphone` API, RMS → dB con umbral y duración mínima en `MicrophoneLoudness` |
 | `[Opcional: magnetómetro/brújula, vibración háptica, cámara...]` | | |
@@ -141,10 +164,11 @@ Assets/
 ├── Editor/       AlFiloSceneBuilder (menú "Al Filo": construir escena / configurar Android)
 ├── Art/, Audio/  materiales y recursos generados
 └── Scripts/
-    ├── Core/         GameManager, SceneFlow
+    ├── Cardboard/    CardboardStartup
+    ├── Core/         GameManager, SceneFlow, Achievements, AchievementsUI
     ├── Interaction/  GazeInteractor, GazeButton, IGazeable, HeadTracking
     ├── Sensors/      MicrophoneLoudness, StepDetector
-    ├── Gameplay/     WingsuitController, JumpTrigger, Collectible, ZoneTrigger, ElevatorLift, PlayerBody
+    ├── Gameplay/     WingsuitController, JumpTrigger, Collectible, LooseDebris, ZoneTrigger, ElevatorLift, PlayerBody
     └── Comfort/      ComfortVignette, ScreenFader
 ```
 
